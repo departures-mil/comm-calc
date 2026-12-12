@@ -173,6 +173,6 @@ test('paketleme: NSIS (kullanıcı başına, tek tık, tr/en/ar), veri klasörü
   const wfPath = /reusable-release/.test(R('.github/workflows/release.yml')) ? '.github/workflows' : 'ci/workflows';
   const wf = R(wfPath + '/release.yml');
   assert.match(wf, /win-app=app\.asar/); assert.match(wf, /win-setup=\*Setup\*\.exe/);
-  assert.match(wf, /reusable-release\.yml@main/); assert.match(wf, /needs: \[test, build\]/);
+  assert.match(wf, /reusable-release\.yml@main/); assert.match(wf, /needs: \[test, build, android\]/);
   assert.match(R(wfPath + '/eski-kanal.yml'), /guncelleme\.zip/);
 });

@@ -2,6 +2,11 @@
 // (FC.whatsnew; Kabuk.notes). Her yeni sürümde EN ÜSTE bir kayıt eklenir: v = tam sürüm (X.Y.Z), tr/en/ar/sq madde listeleri.
 // tools/surum.js en üstteki kaydı GitHub sürüm notu (release-notes.json → latest.json notes) olarak da kullanır.
 const NEWS = [
+  { v: '1.13.3',
+    tr: ['Sağ üstteki Güncelle düğmesi yeni sürümü tek dokunuşla denetler ve indirmeyi başlatır.'],
+    en: ['The top-right Update button checks and starts downloading in one click.'],
+    ar: ['زر التحديث في الأعلى يتحقق من الإصدار ويبدأ التنزيل بنقرة واحدة.'],
+    sq: ['Butoni lart djathtas kontrollon dhe nis shkarkimin me një klikim.'] },
   { v: '1.13.2',
     tr: ["Eski sürümlerden bu sürüme geçiş bir kez tam kurulumla yapılır (eski güncelleyicideki siyah pencere sorunu yaşanmaz). Sonraki güncellemeler yine arka planda, kendiliğinden. Kayıtlar korunur."],
     en: ["Moving from older versions to this one is done once with a full install (avoids the black-window problem of the old updater). Later updates again run by themselves in the background. Records are kept."],

@@ -64,8 +64,61 @@ jobs:
           path: release-out/
           retention-days: 5
 
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.apk.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - name: Android SDK
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdk" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+      - name: APK derle ve mevcut sertifikayı doğrula
+        id: apk
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$STORE" && -z "$STORE_PASS" ]]; then
+            echo "::warning::Comm Calc imza anahtarı tanımlı değil. Yalnız Windows yayımlanacak."
+            exit 0
+          fi
+          : "${STORE:?}" "${STORE_PASS:?}"
+          umask 077
+          export KEYDIR=$(mktemp -d)
+          trap 'rm -rf "$KEYDIR"' EXIT
+          export ANDROID_TOOLS=$KEYDIR/sdk
+          mkdir -p "$ANDROID_TOOLS/bt"
+          ln -s "$ANDROID_HOME/build-tools/35.0.0" "$ANDROID_TOOLS/bt/35"
+          ln -s "$ANDROID_HOME/platforms" "$ANDROID_TOOLS/pf"
+          printf %s "$STORE" | base64 -d > "$KEYDIR/comm-calc.keystore"
+          printf %s "$STORE_PASS" > "$KEYDIR/sifre.txt"
+          gh release download v1.11 -p Comm-Calc-v1.11.apk -D "$KEYDIR"
+          bash android/build2.sh
+          cert() {
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$1" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}'
+          }
+          old=$(cert "$KEYDIR/Comm-Calc-v1.11.apk")
+          new=$(cert android/out/*.apk)
+          [[ -n "$old" && "$old" == "$new" ]]
+          echo 'channel=android=Comm-Calc-v*.apk' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.apk.outputs.channel != ''
+        with:
+          name: release-android
+          path: android/out/*.apk
+          if-no-files-found: error
+          retention-days: 5
+
   release:
-    needs: [test, build]
+    needs: [test, build, android]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     permissions:
       contents: write
@@ -79,5 +132,6 @@ jobs:
       files: |
         win-app=app.asar
         win-setup=*Setup*.exe
+        ${{ needs.android.outputs.channel }}
       notes_json: release-notes.json
       core_ref: main
