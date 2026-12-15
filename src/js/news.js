@@ -2,6 +2,7 @@
 // (FC.whatsnew; Kabuk.notes). Her yeni sürümde EN ÜSTE bir kayıt eklenir: v = tam sürüm (X.Y.Z), tr/en/ar/sq madde listeleri.
 // tools/surum.js en üstteki kaydı GitHub sürüm notu (release-notes.json → latest.json notes) olarak da kullanır.
 const NEWS = [
+    {"v": "1.13.4", "tr": ["Windows uygulamasında Ctrl+F ile ekrandaki kelimeleri arayabilirsiniz."], "en": ["Use Ctrl+F to find words on the current screen in the Windows app."], "ar": ["يمكنك البحث عن الكلمات في الشاشة الحالية لتطبيق ويندوز باستخدام Ctrl+F."], "sq": ["Përdorni Ctrl+F për të kërkuar fjalë në ekranin aktual në Windows."]},
   { v: '1.13.3',
     tr: ['Sağ üstteki Güncelle düğmesi yeni sürümü tek dokunuşla denetler ve indirmeyi başlatır.'],
     en: ['The top-right Update button checks and starts downloading in one click.'],
