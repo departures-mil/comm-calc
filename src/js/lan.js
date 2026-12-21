@@ -111,9 +111,9 @@ const LanSync = (() => {
     } catch { delay = 5000; }
     finally { setTimeout(followPeer, delay); }
   }
-  setTimeout(followPeer, 3000);
 
   function init() {
+    setTimeout(followPeer, 3000);
     const of = Store.flush.bind(Store);
     Store.flush = async function () { try { stamp(this.data); } catch {} return of(); };
     stamp(Store.data);
