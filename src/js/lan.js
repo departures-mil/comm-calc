@@ -76,12 +76,50 @@ const LanSync = (() => {
   const resultText = res => t('Eşitlendi: {a} yeni, {u} güncellendi, {r} arşive taşındı, {c} çakışma yedeklendi', { a: res.added, u: res.updated, r: res.archived, c: res.conflicts });
 
   // Başka cihaz bize bağlandığında (masaüstü sunucu)
+
+  let businessText, businessVersion = 0, lastLocal, lastRemote;
+  const session = Math.random().toString(36).slice(2);
+  function revision() {
+    const text = JSON.stringify([Store.data.projects, Store.data.library, Store.data.tomb]);
+    if (text !== businessText) { businessText = text; businessVersion++; }
+    return session + '.' + businessVersion;
+  }
+  function remember(host,pin) {
+    localStorage.setItem('lan-live-peer', JSON.stringify({host,pin}));
+    lastLocal = lastRemote = null;
+  }
+  async function followPeer() {
+    let delay = 500;
+    try {
+      if (document.hidden || localStorage.getItem('lan-live-off') === '1') return;
+      const saved = localStorage.getItem('lan-live-peer');
+      if (!saved) return;
+      const {host,pin} = JSON.parse(saved);
+      const response = await webSync(host,pin,{app:'commcalc-revision'});
+      if (!response || !response.ok) {
+        if (response && ['pin','imza','kilitli'].includes(response.error)) localStorage.removeItem('lan-live-peer');
+        delay = 5000; return;
+      }
+      const data = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
+      if (!data || typeof data.revision !== 'string') { delay = 8000; return; }
+      if (document.hidden || localStorage.getItem('lan-live-off') === '1' || localStorage.getItem('lan-live-peer') !== saved) return;
+      const local = revision();
+      if (lastLocal !== local || lastRemote !== data.revision) {
+        const sync = await webSync(host,pin); if (!sync.ok) throw Error(sync.error); merge(sync.data);
+        lastLocal = local; lastRemote = data.revision;
+      }
+    } catch { delay = 5000; }
+    finally { setTimeout(followPeer, delay); }
+  }
+  setTimeout(followPeer, 3000);
+
   function init() {
     const of = Store.flush.bind(Store);
     Store.flush = async function () { try { stamp(this.data); } catch {} return of(); };
     stamp(Store.data);
     const L = window.api && window.api.lan;
     if (L && L.onIncoming) L.onIncoming(theirs => {
+      if (theirs && theirs.app === "commcalc-revision") return {revision:revision()};
       const mine = payload();                            // önce kendi verimizi ayır
       const res = merge(theirs);
       toast(resultText(res));
@@ -130,6 +168,13 @@ const LanSync = (() => {
         <label class="full"><span>${esc(t('Kod'))}</span><input id="lan-pin" inputmode="numeric" maxlength="6" placeholder="123456"></label>
         <div class="row-btns"><button class="btn primary" id="lan-go">${esc(t('Şimdi eşitle'))}</button></div>
         <p class="small" id="lan-out"></p></section>`;
+    body.insertAdjacentHTML("beforeend",`<label><input type="checkbox" id="personalLive"> Canlı eşitleme</label><details><summary>Kendi sunucumla nasıl eşleştiririm?</summary><p>Windows uygulaması kayıtlarını kendi bilgisayarında tutar. Telefon, başka bir ağdayken kişisel WireGuard sunucun üzerinden bu bilgisayara bağlanır. İki cihazda aynı uygulamayı aç. Bu bağlantı için bir Falcon bulut hesabı gerekmez.</p>
+<details open><summary>1 · Sunucuyu hazırla</summary><p>Kendi yönettiğin, internetten erişilebilen bir Linux sunucu seç. Evde sunucu kullanıyorsan modeminde WireGuard için seçtiğin UDP portunu o sunucuya yönlendir. Operatörün gelen bağlantıya izin vermiyorsa genel IP adresi olan kendi sunucunu kullan. Uygulamanın eşitleme portunu internete açma.</p><p>Sunucuda PiVPN kurulumunu başlat, WireGuard seç, cihazların ulaşabildiği sunucu adresini ve UDP portunu gir. Kurulumun sonunda bunları kontrol et. <a href="https://docs.pivpn.io/install/">PiVPN kurulum adımları</a></p></details>
+<details><summary>2 · Her cihaz için ayrı profil oluştur</summary><p>Sunucuda <code>pivpn add</code> çalıştırıp ilk profile <b>bilgisayar</b> adını ver. Komutu tekrarla ve ikinci profile <b>telefon</b> adını ver. Windows ve Android için WireGuard uygulamasını kur. <a href="https://www.wireguard.com/install/">WireGuard indirmeleri</a></p></details>
+<details><summary>3 · Cihazları özel ağa bağla</summary><ol><li>Bilgisayar profilinin .conf dosyasını güvenli biçimde Windows’a aktar. WireGuard’da dosyadan tünel içe aktarmayı seç ve tüneli etkinleştir.</li><li>Sunucuda <code>pivpn -qr</code> çalıştır ve telefon profilini seç. Android’de WireGuard’ın + düğmesinden QR kodunu tara ve tüneli aç. Bu kod telefona özel erişim anahtarı içerir.</li><li>Sunucuda <code>pivpn -c</code> ile her iki cihazın bağlantısını kontrol et. Her profil karşı cihazın tünel IP adresine trafik yönlendirmeli ve sunucu iki eş arasındaki yönlendirmeye izin vermeli. Windows güvenlik duvarında uygulama portuna yalnız kendi telefonunun tünel IP adresinden erişim ver.</li></ol><a href="https://docs.pivpn.io/wireguard/">Profil ve bağlantı yardımı</a></details>
+<details><summary>4 · Uygulamadaki kayıtları eşleştir</summary><p>Kişisel sunucu yolunu kullanmak istiyorsan önce uygulamada etkin bir bulut eşleşmesi varsa bağlantısını kaldır. Windows uygulamasında Wi-Fi eşitlemesini aç. Android’de aynı uygulamanın eşleştirme ekranından Windows’un gösterdiği uygulama QR kodunu tara. Uygulama elle bağlantı sunuyorsa Windows’un WireGuard IPv4 adresini, uygulamanın gösterdiği portu ve eşleşme kodunu gir. Her uygulama için bu adımı tekrarla.</p><p>“Canlı eşitleme” seçeneği olan sürümlerde telefonda bu seçeneği aç. Bilgisayarı ve uygulamayı açık tut.</p></details>
+<details><summary>5 · Farklı ağda tek kelimeyle dene</summary><ol><li>Telefonda Wi-Fi’yi kapat. Mobil veri ve WireGuard açık kalsın.</li><li>Windows’ta deneme kaydı ekle. Telefonda eşitlemeye dokunmadan kaydın görünmesini bekle.</li><li>Tek bir kelimeyi değiştir ve kaydet. Telefonda aynı kaydın yeni metnini kontrol et.</li><li>Telefonda kaydı sil. Windows’ta uygulamanın silme veya arşivleme sonucunu kontrol et.</li></ol><p>Bağlantı kesildiyse iki tüneli ve uygulamaları yeniden aç. QR ile bulunamayan bilgisayarı tünel IP adresiyle ekle. Telefonu kaybedersen sunucuda <code>pivpn remove</code> ile telefon profilini kaldır ve uygulamada eşleşme anahtarını yenile.</p></details></details>`);
+    const live = body.querySelector("#personalLive"); live.checked = localStorage.getItem("lan-live-off") !== "1"; live.onchange = () => localStorage.setItem("lan-live-off",live.checked ? "0" : "1");
     const m = modal(t('Wi‑Fi ile eşitle (internetsiz)'), body, [{ label: t('Kapat') }]);
     const out = $('#lan-out', body);
 
@@ -166,6 +211,7 @@ const LanSync = (() => {
         const r = desk ? await L.sync(host, pin, payload()) : await webSync(host, pin);
         if (!r.ok) throw new Error(r.error);
         const res = merge(r.data);
+        if (!desk) remember(host,pin);
         out.textContent = resultText(res);
       } catch (e) {
         const c = String(e.message || e);
@@ -178,15 +224,15 @@ const LanSync = (() => {
 
   // Telefon (APK) istemcisi: bilgisayardaki sunucuya bağlanır. Yeni APK'da istek yerel taraftan (Java) gider; https sayfasından
   // http://<ip> isteği karışık içerik olarak engellendiği için eski APK'da yalnızca fetch denenir.
-  async function webSync(host, pin) {
+  async function webSync(host, pin, data = payload()) {
     if (window.api && window.api.lanSync) {
-      const r = await window.api.lanSync(host, pin, JSON.stringify(payload()));
+      const r = await window.api.lanSync(host, pin, JSON.stringify(data));
       if (r && r.ok && typeof r.data === 'string') { try { r.data = JSON.parse(r.data); } catch { return { ok: false, error: 'json' }; } }
       return r;
     }
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 60000);
     try {
-      const r = await fetch(`http://${host}:47821/cc-esitle`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': pin }, body: JSON.stringify(payload()), signal: ctl.signal });
+      const r = await fetch(`http://${host}:47821/cc-esitle`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': pin }, body: JSON.stringify(data), signal: ctl.signal });
       if (r.status === 403) return { ok: false, error: 'pin' };
       if (!r.ok) return { ok: false, error: 'http ' + r.status };
       return { ok: true, data: await r.json() };

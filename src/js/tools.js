@@ -75,8 +75,19 @@ Views.tools = (() => {
   function render(el) {
     el.innerHTML = `<p class="lead">Program içi çeviriciler: herhangi bir kutuya yazın, diğerleri anında hesaplanır.</p>
       <div class="tool-grid">${CONVERTERS.map(convHtml).join('')}${CALCS.map(calcHtml).join('')}</div>`;
+    const power = $('#t-power', el);
+    power.insertAdjacentHTML('beforeend', `<div class="conv">
+      <label><span>Tezgahta ölçülen güç (dBm)</span><input type="number" step="any" id="power-measured"></label>
+      <label><span>Ölçülen − hesaplanan</span><output id="power-difference" aria-live="polite">—</output></label>
+    </div>`);
     for (const c of CONVERTERS) bindConv(el, c);
     for (const c of CALCS) bindCalc(el, c);
+    power.addEventListener('input', () => {
+      const measured = $('#power-measured', power).valueAsNumber;
+      const calculated = $('[data-k="dbm"]', power).valueAsNumber;
+      $('#power-difference', power).textContent = Number.isFinite(measured) && Number.isFinite(calculated)
+        ? fmt(measured - calculated, 2) + ' dB' : '—';
+    });
   }
   function convHtml(c) {
     return `<section class="card tool" id="t-${c.id}"><h3>${c.title}</h3><p class="muted small">${c.desc}</p>
@@ -88,7 +99,13 @@ Views.tools = (() => {
       const r = c.from(src, v);
       for (const [k] of c.fields) if (k !== src) { const i = $(`[data-k="${k}"]`, box); const x = r[k]; i.value = isFinite(x) ? +x.toPrecision(6) : ''; }
     };
-    box.addEventListener('input', e => { const k = e.target.dataset.k; const v = parseFloat(e.target.value); if (k && isFinite(v)) set(k, v); });
+    box.addEventListener('input', e => {
+      const k = e.target.dataset.k;
+      if (!k) return;
+      const v = e.target.valueAsNumber;
+      if (Number.isFinite(v)) set(k, v);
+      else for (const [other] of c.fields) if (other !== k) $(`[data-k="${other}"]`, box).value = '';
+    });
     $(`[data-k="${c.start[0]}"]`, box).value = c.start[1]; set(c.start[0], c.start[1]);
   }
   function calcHtml(c) {
