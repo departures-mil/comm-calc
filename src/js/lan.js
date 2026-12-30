@@ -14,7 +14,7 @@ const LanSync = (() => {
     const now = Date.now(), cur = {};
     for (const k of LISTS) for (const it of d[k] || []) if (it && it.id) {
       const s = sig(it); cur[it.id] = s;
-      if (snap && snap[it.id] !== undefined && snap[it.id] !== s) it.updatedAt = now;
+      if (snap && snap[it.id] !== undefined && snap[it.id] !== s) it.updatedAt = Math.max(now, (Number(it.updatedAt) || 0) + 1);
       if (snap && snap[it.id] === undefined && !it.updatedAt) it.updatedAt = now;   // bu oturumda eklendi
     }
     if (snap) for (const id of Object.keys(snap)) if (cur[id] === undefined && !d.tomb[id]) d.tomb[id] = now;
@@ -35,6 +35,7 @@ const LanSync = (() => {
   function merge(r) {
     if (!r || r.app !== 'commcalc') throw new Error(t('Bu veri Comm Calc verisi değil'));
     const d = Store.data; d.tomb = d.tomb || {}; d.arsiv = d.arsiv || []; d.cakisma = d.cakisma || [];
+    stamp(d);
     const theirTomb = Object.assign({}, r.tomb || {}, r.silinen || {});
     const now = Date.now();
     let added = 0, updated = 0, archived = 0, conflicts = 0;
@@ -70,7 +71,7 @@ const LanSync = (() => {
     if (!d.projects.find(p => p.id === d.currentId)) d.currentId = d.projects[0].id;
     snap = null; stamp(d);                               // birleşmiş hâl yeni başlangıç
     Store.flush();
-    if (App.current) App.go(App.current);
+    if ((added || updated || archived) && App.current) App.go(App.current);
     return { added, updated, archived, conflicts };
   }
   const resultText = res => t('Eşitlendi: {a} yeni, {u} güncellendi, {r} arşive taşındı, {c} çakışma yedeklendi', { a: res.added, u: res.updated, r: res.archived, c: res.conflicts });
@@ -95,7 +96,8 @@ const LanSync = (() => {
       const saved = localStorage.getItem('lan-live-peer');
       if (!saved) return;
       const {host,pin} = JSON.parse(saved);
-      const response = await webSync(host,pin,{app:'commcalc-revision'});
+      const exchange = window.api?.lan?.sync || webSync;
+      const response = await exchange(host,pin,{app:'commcalc-revision'});
       if (!response || !response.ok) {
         if (response && ['pin','imza','kilitli'].includes(response.error)) localStorage.removeItem('lan-live-peer');
         delay = 5000; return;
@@ -105,7 +107,10 @@ const LanSync = (() => {
       if (document.hidden || localStorage.getItem('lan-live-off') === '1' || localStorage.getItem('lan-live-peer') !== saved) return;
       const local = revision();
       if (lastLocal !== local || lastRemote !== data.revision) {
-        const sync = await webSync(host,pin); if (!sync.ok) throw Error(sync.error); merge(sync.data);
+        const sync = await exchange(host, pin, payload());
+        if (!sync.ok) throw Error(sync.error);
+        if (localStorage.getItem('lan-live-peer') !== saved || localStorage.getItem('lan-live-off') === '1') return;
+        merge(sync.data);
         lastLocal = local; lastRemote = data.revision;
       }
     } catch { delay = 5000; }
@@ -211,7 +216,7 @@ const LanSync = (() => {
         const r = desk ? await L.sync(host, pin, payload()) : await webSync(host, pin);
         if (!r.ok) throw new Error(r.error);
         const res = merge(r.data);
-        if (!desk) remember(host,pin);
+        remember(host,pin);
         out.textContent = resultText(res);
       } catch (e) {
         const c = String(e.message || e);

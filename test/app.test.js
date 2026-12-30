@@ -176,3 +176,47 @@ test('paketleme: NSIS (kullanıcı başına, tek tık, tr/en/ar), veri klasörü
   assert.match(wf, /reusable-release\.yml@main/); assert.match(wf, /needs: \[test, build, android\]/);
   assert.match(R(wfPath + '/eski-kanal.yml'), /guncelleme\.zip/);
 });
+
+test('Eşli Windows ve Android istemcileri bağlantı geri geldiğinde son değişikliği paylaşır', async () => {
+  function device(api) {
+    const { ctx } = browserCtx();
+    const storage = new Map([['lan-live-peer', JSON.stringify({host: 'test', pin: '123456'})]]);
+    Object.assign(ctx, {api, document: {hidden: false}, localStorage: {
+      getItem: key => storage.get(key), removeItem: key => storage.delete(key)
+    }, App: {}, toast() {}, t: text => text, setTimeout(fn) { ctx.tick = fn; },
+    Store: {data: {projects: [{id:'p', name:'a', updatedAt:1}], library:[]}, async flush() {}}});
+    vm.runInContext(R('src/js/lan.js') + '\nLanSync.init()', ctx);
+    return ctx;
+  }
+  let incoming, online = true;
+  const host = device({lan: {onIncoming(fn) { incoming = fn; }}});
+  async function exchange(hostname, pin, data) {
+    assert.equal(hostname, 'test');
+    assert.equal(pin, '123456');
+    if (!online) return {ok:false, error:'unreachable'};
+    return {ok:true, data: structuredClone(incoming(structuredClone(data)))};
+  }
+  const windows = device({lan: {sync: exchange}});
+  const android = device({lanSync: (host, pin, json) => exchange(host, pin, JSON.parse(json))});
+  const record = device => device.Store.data.projects[0];
+  for (const client of [windows, android]) await client.tick();
+  record(host).name = 'b';
+  await windows.tick();
+  assert.equal(record(windows).name, 'b');
+  online = false;
+  for (const name of ['c','d']) {
+    record(android).name = name;
+    await android.Store.flush();
+    await android.tick();
+  }
+  assert.equal(record(host).name, 'b');
+  online = true;
+  await android.tick();
+  await windows.tick();
+  assert.equal(record(host).name, 'd');
+  assert.equal(record(windows).name, 'd');
+  record(windows).name = 'e';
+  await windows.tick();
+  await android.tick();
+  assert.equal(record(android).name, 'e');
+});

@@ -1,5 +1,5 @@
 {
-  "tr": "- Yeni sürüm bulunduğunda aynı oturumda yalnızca bir güncelleme penceresi gösterilir. Ertelenen güncelleme sonraki açılışta yeniden sunulur.",
-  "en": "- The application shows one prompt per update in each session. If you defer, it offers the update again on the next launch.",
-  "ar": "- يعرض التطبيق نافذة واحدة لكل تحديث خلال الجلسة. إذا اخترت تأجيل التحديث فسيظهر التنبيه مرة أخرى عند فتح التطبيق في المرة القادمة."
+  "tr": "- Eşlenen Windows ve Android istemcileri tek harflik kayıt değişikliklerini Wi-Fi ile aktarır. Bağlantı geri geldiğinde son kayıt eşitlenir.",
+  "en": "- Paired Windows and Android clients sync single-character edits over Wi-Fi and send the latest saved state after reconnecting.",
+  "ar": "- تتم مزامنة تعديلات الحرف الواحد عبر الشبكة المحلية وتُرسل آخر حالة محفوظة عند عودة الاتصال."
 }
